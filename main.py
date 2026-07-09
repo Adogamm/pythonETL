@@ -24,24 +24,24 @@ PASSWORD_CLICKHOUSE = os.getenv("PASSWORD_CLICKHOUSE")
 DATABASE_CLICKHOUSE = os.getenv("DATABASE_CLICKHOUSE")
 PORT_CLICKHOUSE = os.getenv("PORT_CLICKHOUSE")
 
-app = FastAPI()
-
-# Se crean las instancias de transforme y collector para ser inyectadas en el endpoint
-networkTransformer = Transformer(mongo_uri=MONGO_URI)
-collector = Collector(networkTransformer)
-sender = Sender(loki_url=LOKI_URL)
-
 try:
     ch_port_int = int(PORT_CLICKHOUSE) if PORT_CLICKHOUSE else 8123
 except ValueError:
     ch_port_int = 8123
+
+app = FastAPI()
+
+# Se crean las instancias de transformer y collector para ser inyectadas en los endpoints
+networkTransformer = Transformer(mongo_uri=MONGO_URI)
+collector = Collector(networkTransformer)
+sender = Sender(loki_url=LOKI_URL)
 
 loader = ClickHouseLoader(
     host=IP_CLICKHOUSE,
     user=USER_CLICKHOUSE,
     password=PASSWORD_CLICKHOUSE,
     database=DATABASE_CLICKHOUSE,
-    port=PORT_CLICKHOUSE
+    port=ch_port_int
 )
 
 # === ENDPOINT 1: FLUJO NMIS ORIGINAL ===
@@ -75,7 +75,7 @@ async def log_sink(request: Request):
         return {"status": "accepted"}
         
     except Exception as e:
-        print(f"❌ [REQUEST ERROR] Ocurrió un fallo en el request general: {e}")
+        print(f" [REQUEST ERROR] Ocurrió un fallo en el request general: {e}")
         raise HTTPException(status_code=400, detail=str(e))
         
     finally:
@@ -95,43 +95,48 @@ async def log_sink(request: Request):
 
 
 # === ENDPOINT 2: NUEVO WEBHOOK SDWAN ===
-@app.post("/aci/sdwan/posts")
-async def sdwan_sink(request: Request):
-    clickHouse_batch = []
+# Este endpoint atrapa CUALQUIER combinación intermedia (un nivel, dos niveles, etc.) que finalice en /posts
+@app.post("/{vendor:path}/posts")
+async def receive_generic_webhooks(vendor: str, request: Request):
     try:
-        body = await request.body()
-        payload = json.loads(body)
+        # 1. Extraer el JSON dinámico enviado por el proveedor
+        payload = await request.json()
+        
+        # 2. Enriquecer el payload guardando la ruta exacta del vendor que originó la alerta
+        if isinstance(payload, dict):
+            payload["webhook_vendor_source"] = vendor
+        elif isinstance(payload, list):
+            for item in payload:
+                if isinstance(item, dict):
+                    item["webhook_vendor_source"] = vendor
+        
+        # 3. Convertir a lista para mantener compatibilidad con el cargador por lotes (loader)
+        batch_data = payload if isinstance(payload, list) else [payload]
+        
+        print(f"[WEBHOOK GLOBAL] Ruta detectada: /{vendor}/posts | Procesando {len(batch_data)} registros.")
+        
+        # 4. Pasar los datos al cargador existente para su inyección en ClickHouse
+        loader.load_batch(batch_data)
+        
+        # 5. Enriquecer automáticamente nodos si vienen presentes en el webhook
+        try:
+            unique_nodes = list(set(item.get("node") for item in batch_data if isinstance(item, dict) and item.get("node") and item.get("node") != "Unknown"))
+            if unique_nodes:
+                print(f"🔍 [AUTO-ENRICH SDWAN] Enriqueciendo y guardando {len(unique_nodes)} nodos únicos en 'network_devices'...")
+                devices_batch = [await networkTransformer.transformSplunk(node_name) for node_name in unique_nodes]
+                loader.load_network_devices(devices_batch)
+        except Exception as auto_enrich_err:
+            print(f"⚠️ [AUTO-ENRICH SDWAN ERROR] No se pudo actualizar 'network_devices': {auto_enrich_err}")
 
-        if isinstance(payload, list):
-            for alert in payload:
-                transformed = await networkTransformer.transformSDWAN(alert)
-                if transformed:
-                    clickHouse_batch.append(transformed)
-        else:
-            transformed = await networkTransformer.transformSDWAN(payload)
-            if transformed:
-                clickHouse_batch.append(transformed)
-
-        return {"status": "accepted", "processed": len(clickHouse_batch)}
-
+        return {
+            "status": "accepted",
+            "detected_vendor": vendor,
+            "processed_records": len(batch_data)
+        }
+        
     except Exception as e:
-        print(f"❌ [SDWAN WEBHOOK ERROR] Falló la petición: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
-
-    finally:
-        if clickHouse_batch:
-            print(f"📦 [BATCH SDWAN] Forzando inserción de {len(clickHouse_batch)} registros de SDWAN en ClickHouse (network_events).")
-            loader.load_batch(clickHouse_batch)
-
-            # Enriquecemos automáticamente los nodos de SDWAN y los guardamos en 'network_devices'
-            try:
-                unique_nodes = list(set(item.get("node") for item in clickHouse_batch if item.get("node") and item.get("node") != "Unknown"))
-                if unique_nodes:
-                    print(f"🔍 [AUTO-ENRICH SDWAN] Enriqueciendo y guardando {len(unique_nodes)} nodos únicos en 'network_devices'...")
-                    devices_batch = [await networkTransformer.transformSplunk(node_name) for node_name in unique_nodes]
-                    loader.load_network_devices(devices_batch)
-            except Exception as auto_enrich_err:
-                print(f"⚠️ [AUTO-ENRICH SDWAN ERROR] No se pudo actualizar 'network_devices': {auto_enrich_err}")
+        print(f" [ERROR WEBHOOK GLOBAL] Error en /{vendor}/posts: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # === ENDPOINT 3: ENRICHER SPLUNK & CLICKHOUSE LOAD ===
@@ -200,4 +205,3 @@ async def load_network_devices(request: Request):
 # El bloque de arranque siempre va al final de todo el archivo
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8080, reload=True)
-
