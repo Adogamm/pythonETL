@@ -16,6 +16,7 @@ class MongoEnricher:
             )
         self.collection = self.client['BigNodes']['devices']
         self.cache = TTLCache(maxsize=max_cache, ttl=3600)
+        self.cache_splunk = TTLCache(maxsize=max_cache, ttl=3600)
 
     def _get_safe_uri(self, uri: str) -> str:
         """Codifica los caracteres especiales de la contraseña en la URI."""
@@ -66,3 +67,153 @@ class MongoEnricher:
                 "manufacturer": "Error DB", 
                 "model": "Error DB"
             }
+
+    async def getDeviceSplunk(self, nodeName: str) -> dict:
+        """Realiza la agregación $lookup entre 'devices' y 'circuitos' para devolver el objeto enriquecido con 31 atributos para Splunk."""
+        if nodeName in self.cache_splunk:
+            return self.cache_splunk[nodeName]
+
+        pipeline = [
+            {"$match": {"name": nodeName}},
+            {
+                "$lookup": {
+                    "from": "circuitos",
+                    "let": {
+                        "id_localidad": "$location_code",
+                        "id_red": "$netcode"
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$eq": ["$location_code", "$$id_localidad"]},
+                                        {"$eq": ["$network_code", "$$id_red"]}
+                                    ]
+                                }
+                            }
+                        }
+                    ],
+                    "as": "circuitos_en_sitio"
+                }
+            }
+        ]
+
+        try:
+            cursor = self.collection.aggregate(pipeline)
+            docs = await cursor.to_list(length=1)
+
+            if docs:
+                doc = docs[0]
+                datos_sitio = doc.get("datos_sitio", [])
+                sitio = datos_sitio[0] if datos_sitio and isinstance(datos_sitio, list) else {}
+
+                circuitos = doc.get("circuitos_en_sitio", [])
+                circuito = circuitos[0] if circuitos and isinstance(circuitos, list) else {}
+
+                info = {
+                    "HOST": doc.get("name", "N/A"),
+                    "CI": doc.get("logical_name", "N/A"),
+                    "SECTOR": doc.get("sector", "N/A"),
+                    "CUSTOMER": doc.get("company", "N/A"),
+                    "NETCODE": doc.get("netcode", "N/A"),
+                    "LOCATION": doc.get("location_code", "N/A"),
+                    "DEVICE_TYPE": doc.get("subtype") or doc.get("type", "N/A"),
+                    "IPADMIN": doc.get("monitoring_ip", "N/A"),
+                    "IP_LOOBBACK": doc.get("ip_loopback", "N/A"),
+                    "LAN_IP": doc.get("ip_lan", "N/A"),
+                    "REGION": sitio.get("region") or doc.get("region", "N/A"),
+                    "SITE_CATEGORY": sitio.get("site_category", "N/A"),
+                    "SITENAME": doc.get("location_name") or sitio.get("location", "N/A"),
+                    "MANUFACTURER": doc.get("manufacturer", "N/A"),
+                    "REFERENCE": doc.get("unique_identifier", "N/A"),
+                    "DEFAULT_IMPACT": doc.get("wifi_priority", "N/A"),
+                    "STATE": sitio.get("state", "N/A"),
+                    "TORRE": doc.get("torre", "N/A"),
+                    "MODEL": doc.get("model", "N/A"),
+                    "ALERT_NAME": doc.get("alert_name", "N/A"),
+                    "TELMEX_PRODUCT": doc.get("telmex_product", "N/A"),
+                    "SERIAL_NO": doc.get("serial_no_", "N/A"),
+                    "POSTAL_CODE": sitio.get("zip", "N/A"),
+                    "CITY": sitio.get("city", "N/A"),
+                    "BOROUGH_DISTRIT": sitio.get("borough_distrit", "N/A"),
+                    "DASH_CLASSIFICATION_2": doc.get("dash_classification_2", "N/A"),
+                    "COUNTRY": sitio.get("country", "N/A"),
+                    "PE": circuito.get("equipo_pe", "N/A"),
+                    "IP": doc.get("ip_wan") or circuito.get("ip_wan", "N/A"),
+                    "IP PE": circuito.get("ip_wan_pe", "N/A"),
+                    "Datos de CIRCUITOS": circuitos
+                }
+            else:
+                info = {
+                    "HOST": nodeName,
+                    "CI": "No inventariado",
+                    "SECTOR": "No inventariado",
+                    "CUSTOMER": "No inventariado",
+                    "NETCODE": "No inventariado",
+                    "LOCATION": "No inventariado",
+                    "DEVICE_TYPE": "No inventariado",
+                    "IPADMIN": "No inventariado",
+                    "IP_LOOBBACK": "No inventariado",
+                    "LAN_IP": "No inventariado",
+                    "REGION": "No inventariado",
+                    "SITE_CATEGORY": "No inventariado",
+                    "SITENAME": "No inventariado",
+                    "MANUFACTURER": "No inventariado",
+                    "REFERENCE": "No inventariado",
+                    "DEFAULT_IMPACT": "No inventariado",
+                    "STATE": "No inventariado",
+                    "TORRE": "No inventariado",
+                    "MODEL": "No inventariado",
+                    "ALERT_NAME": "No inventariado",
+                    "TELMEX_PRODUCT": "No inventariado",
+                    "SERIAL_NO": "No inventariado",
+                    "POSTAL_CODE": "No inventariado",
+                    "CITY": "No inventariado",
+                    "BOROUGH_DISTRIT": "No inventariado",
+                    "DASH_CLASSIFICATION_2": "No inventariado",
+                    "COUNTRY": "No inventariado",
+                    "PE": "No inventariado",
+                    "IP": "No inventariado",
+                    "IP PE": "No inventariado",
+                    "Datos de CIRCUITOS": []
+                }
+
+            self.cache_splunk[nodeName] = info
+            return info
+
+        except Exception as e:
+            print(f">>> [ENRICHER SPLUNK ERROR] Mongo error: {e}")
+            return {
+                "HOST": nodeName,
+                "CI": "Error DB",
+                "SECTOR": "Error DB",
+                "CUSTOMER": "Error DB",
+                "NETCODE": "Error DB",
+                "LOCATION": "Error DB",
+                "DEVICE_TYPE": "Error DB",
+                "IPADMIN": "Error DB",
+                "IP_LOOBBACK": "Error DB",
+                "LAN_IP": "Error DB",
+                "REGION": "Error DB",
+                "SITE_CATEGORY": "Error DB",
+                "SITENAME": "Error DB",
+                "MANUFACTURER": "Error DB",
+                "REFERENCE": "Error DB",
+                "DEFAULT_IMPACT": "Error DB",
+                "STATE": "Error DB",
+                "TORRE": "Error DB",
+                "MODEL": "Error DB",
+                "ALERT_NAME": "Error DB",
+                "TELMEX_PRODUCT": "Error DB",
+                "SERIAL_NO": "Error DB",
+                "POSTAL_CODE": "Error DB",
+                "CITY": "Error DB",
+                "BOROUGH_DISTRIT": "Error DB",
+                "DASH_CLASSIFICATION_2": "Error DB",
+                "COUNTRY": "Error DB",
+                "PE": "Error DB",
+                "IP": "Error DB",
+                "IP PE": "Error DB",
+                "Datos de CIRCUITOS": []
+            }

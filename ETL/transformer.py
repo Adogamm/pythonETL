@@ -85,3 +85,15 @@ class Transformer:
         except Exception as e:
             print(f"⚠️ [TRANSFORMER SDWAN] Error al procesar JSON: {e}")
             return None
+
+    async def transformSplunk(self, node_name: str) -> dict:
+        """Invoca el enriquecedorgetDeviceSplunk para obtener la información de los 31 atributos y circuitos del nodo."""
+        try:
+            return await self.enricher.getDeviceSplunk(node_name)
+        except Exception as e:
+            print(f"⚠️ [TRANSFORMER SPLUNK] Error al enriquecer nodo {node_name}: {e}")
+            return {
+                "HOST": node_name,
+                "ERROR": str(e)
+            }
+
