@@ -68,8 +68,20 @@ class MongoEnricher:
                 "model": "Error DB"
             }
 
+    def _sanitize_bson(self, obj):
+        """Convierte tipos de BSON como ObjectId o datetime a tipos primitivos de Python para permitir la serialización JSON."""
+        if isinstance(obj, dict):
+            return {k: self._sanitize_bson(v) for k, v in obj.items()}
+        elif isinstance(obj, list):
+            return [self._sanitize_bson(item) for item in obj]
+        elif type(obj).__name__ in ('ObjectId', 'Decimal128'):
+            return str(obj)
+        elif hasattr(obj, 'isoformat'):
+            return obj.isoformat()
+        return obj
+
     async def getDeviceSplunk(self, nodeName: str) -> dict:
-        """Realiza la agregación $lookup entre 'devices' y 'circuitos' para devolver el objeto enriquecido con 31 atributos para Splunk."""
+        """Realiza la agregación $lookup entre 'devices', 'cims_LOCM1' y 'cmdb_circuits' para devolver el objeto enriquecido con 31 atributos para Splunk."""
         if nodeName in self.cache_splunk:
             return self.cache_splunk[nodeName]
 
@@ -121,7 +133,6 @@ class MongoEnricher:
             }
         ]
 
-
         try:
             cursor = self.collection.aggregate(pipeline)
             docs = await cursor.to_list(length=1)
@@ -133,6 +144,12 @@ class MongoEnricher:
 
                 circuitos = doc.get("circuitos_en_sitio", [])
                 circuito = circuitos[0] if circuitos and isinstance(circuitos, list) else {}
+
+                # Buscar valores no nulos en la lista de circuitos si el primero no los trae
+                pe_val = next((c.get("equipo_pe") for c in circuitos if c.get("equipo_pe")), "N/A")
+                ip_pe_val = next((c.get("ip_wan_pe") for c in circuitos if c.get("ip_wan_pe")), "N/A")
+
+                circuitos_sanitizados = self._sanitize_bson(circuitos)
 
                 info = {
                     "HOST": doc.get("name", "N/A"),
@@ -162,10 +179,10 @@ class MongoEnricher:
                     "BOROUGH_DISTRIT": sitio.get("borough_distrit", "N/A"),
                     "DASH_CLASSIFICATION_2": doc.get("dash_classification_2", "N/A"),
                     "COUNTRY": sitio.get("country", "N/A"),
-                    "PE": circuito.get("equipo_pe", "N/A"),
+                    "PE": pe_val,
                     "IP": doc.get("ip_wan") or circuito.get("ip_wan", "N/A"),
-                    "IP PE": circuito.get("ip_wan_pe", "N/A"),
-                    "Datos de CIRCUITOS": circuitos
+                    "IP PE": ip_pe_val,
+                    "Datos de CIRCUITOS": circuitos_sanitizados
                 }
             else:
                 info = {
@@ -239,4 +256,5 @@ class MongoEnricher:
                 "IP": "Error DB",
                 "IP PE": "Error DB",
                 "Datos de CIRCUITOS": []
-            }
+            }
+
