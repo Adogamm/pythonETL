@@ -77,7 +77,29 @@ class MongoEnricher:
             {"$match": {"name": nodeName}},
             {
                 "$lookup": {
-                    "from": "circuitos",
+                    "from": "cims_LOCM1",
+                    "let": {
+                        "id_localidad": "$location_code",
+                        "id_red": "$netcode"
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$eq": ["$location_code", "$$id_localidad"]},
+                                        {"$eq": ["$network_code", "$$id_red"]}
+                                    ]
+                                }
+                            }
+                        }
+                    ],
+                    "as": "datos_sitio"
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "cmdb_circuits",
                     "let": {
                         "id_localidad": "$location_code",
                         "id_red": "$netcode"
@@ -98,6 +120,7 @@ class MongoEnricher:
                 }
             }
         ]
+
 
         try:
             cursor = self.collection.aggregate(pipeline)
