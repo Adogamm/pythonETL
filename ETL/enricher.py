@@ -160,7 +160,7 @@ class MongoEnricher:
                     "LOCATION": doc.get("location_code", "N/A"),
                     "DEVICE_TYPE": doc.get("subtype") or doc.get("type", "N/A"),
                     "IPADMIN": doc.get("monitoring_ip", "N/A"),
-                    "IP_LOOBBACK": doc.get("ip_loopback", "N/A"),
+                    "IP_LOOPBACK": doc.get("ip_loopback", "N/A"),
                     "LAN_IP": doc.get("ip_lan", "N/A"),
                     "REGION": sitio.get("region") or doc.get("region", "N/A"),
                     "SITE_CATEGORY": sitio.get("site_category", "N/A"),
@@ -176,13 +176,13 @@ class MongoEnricher:
                     "SERIAL_NO": doc.get("serial_no_", "N/A"),
                     "POSTAL_CODE": sitio.get("zip", "N/A"),
                     "CITY": sitio.get("city", "N/A"),
-                    "BOROUGH_DISTRIT": sitio.get("borough_distrit", "N/A"),
-                    "DASH_CLASSIFICATION_2": doc.get("dash_classification_2", "N/A"),
+                    "BOROUGH_DISTRICT": sitio.get("borough_distrit", "N/A"),
+                    "DASH_CLASSIFICATION_": doc.get("dash_classification_2", "N/A"),
                     "COUNTRY": sitio.get("country", "N/A"),
                     "PE": pe_val,
                     "IP": doc.get("ip_wan") or circuito.get("ip_wan", "N/A"),
-                    "IP PE": ip_pe_val,
-                    "Datos de CIRCUITOS": circuitos_sanitizados
+                    "IP_PE": ip_pe_val,
+                    "datos_circuitos": circuitos_sanitizados
                 }
             else:
                 info = {
@@ -194,7 +194,7 @@ class MongoEnricher:
                     "LOCATION": "No inventariado",
                     "DEVICE_TYPE": "No inventariado",
                     "IPADMIN": "No inventariado",
-                    "IP_LOOBBACK": "No inventariado",
+                    "IP_LOOPBACK": "No inventariado",
                     "LAN_IP": "No inventariado",
                     "REGION": "No inventariado",
                     "SITE_CATEGORY": "No inventariado",
@@ -210,13 +210,13 @@ class MongoEnricher:
                     "SERIAL_NO": "No inventariado",
                     "POSTAL_CODE": "No inventariado",
                     "CITY": "No inventariado",
-                    "BOROUGH_DISTRIT": "No inventariado",
-                    "DASH_CLASSIFICATION_2": "No inventariado",
+                    "BOROUGH_DISTRICT": "No inventariado",
+                    "DASH_CLASSIFICATION_": "No inventariado",
                     "COUNTRY": "No inventariado",
                     "PE": "No inventariado",
                     "IP": "No inventariado",
-                    "IP PE": "No inventariado",
-                    "Datos de CIRCUITOS": []
+                    "IP_PE": "No inventariado",
+                    "datos_circuitos": []
                 }
 
             self.cache_splunk[nodeName] = info
@@ -233,7 +233,7 @@ class MongoEnricher:
                 "LOCATION": "Error DB",
                 "DEVICE_TYPE": "Error DB",
                 "IPADMIN": "Error DB",
-                "IP_LOOBBACK": "Error DB",
+                "IP_LOOPBACK": "Error DB",
                 "LAN_IP": "Error DB",
                 "REGION": "Error DB",
                 "SITE_CATEGORY": "Error DB",
@@ -249,12 +249,12 @@ class MongoEnricher:
                 "SERIAL_NO": "Error DB",
                 "POSTAL_CODE": "Error DB",
                 "CITY": "Error DB",
-                "BOROUGH_DISTRIT": "Error DB",
-                "DASH_CLASSIFICATION_2": "Error DB",
+                "BOROUGH_DISTRICT": "Error DB",
+                "DASH_CLASSIFICATION_": "Error DB",
                 "COUNTRY": "Error DB",
                 "PE": "Error DB",
                 "IP": "Error DB",
-                "IP PE": "Error DB",
-                "Datos de CIRCUITOS": []
+                "IP_PE": "Error DB",
+                "datos_circuitos": []
             }
 

@@ -114,7 +114,7 @@ async def sdwan_sink(request: Request):
             loader.load_batch(clickHouse_batch)
 
 
-# === ENDPOINT 3: ENRICHER SPLUNK ===
+# === ENDPOINT 3: ENRICHER SPLUNK & CLICKHOUSE LOAD ===
 @app.post("/enricher-splunk")
 async def enricher_splunk(request: Request):
     try:
@@ -132,6 +132,7 @@ async def enricher_splunk(request: Request):
                 enriched = await networkTransformer.transformSplunk(node_name)
                 results.append(enriched)
             print(f"🔍 [ENRICHER SPLUNK] Procesados {len(results)} nodos.")
+            loader.load_network_devices(results)
             return results
         else:
             node_name = payload.get("node") or payload.get("host") or payload.get("name")
@@ -140,6 +141,7 @@ async def enricher_splunk(request: Request):
 
             enriched = await networkTransformer.transformSplunk(node_name)
             print(f"🔍 [ENRICHER SPLUNK] Resultado para {node_name}:\n{json.dumps(enriched, indent=2, default=str)}")
+            loader.load_network_devices([enriched])
             return enriched
 
     except json.JSONDecodeError:
@@ -147,6 +149,21 @@ async def enricher_splunk(request: Request):
     except Exception as e:
         print(f"❌ [ENRICHER SPLUNK ERROR] {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/load-network-devices")
+async def load_network_devices(request: Request):
+    """Endpoint directo para recibir objetos enriquecidos o procesarlos y guardarlos masivamente en ClickHouse."""
+    try:
+        body = await request.body()
+        payload = json.loads(body)
+        records = payload if isinstance(payload, list) else [payload]
+
+        loader.load_network_devices(records)
+        return {"status": "success", "count": len(records)}
+    except Exception as e:
+        print(f"❌ [LOAD NETWORK DEVICES ERROR] {e}")
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # El bloque de arranque siempre va al final de todo el archivo
