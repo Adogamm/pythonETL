@@ -134,6 +134,7 @@ class MongoEnricher:
         ]
 
         try:
+            print(f"⚙️ [ENRICHER MONGO] Ejecutando agregación $lookup para nodo '{nodeName}'...")
             cursor = self.collection.aggregate(pipeline)
             docs = await cursor.to_list(length=1)
 

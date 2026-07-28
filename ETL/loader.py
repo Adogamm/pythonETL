@@ -91,6 +91,7 @@ class ClickHouseLoader:
         if not data_list:
             return
 
+        print(f"📦 [LOADER NETWORK_DEVICES] Formateando e inyectando lote de {len(data_list)} dispositivos...")
         formatted_batch = []
         for record in data_list:
             try:
@@ -153,6 +154,6 @@ class ClickHouseLoader:
                 data=data_to_insert,
                 column_names=column_names
             )
-            print(f"✅ [LOADER] Se inyectaron {len(data_to_insert)} registros en '{self.devices_table_name}' de ClickHouse.")
+            print(f"✅ [LOADER NETWORK_DEVICES] Se inyectaron exitosamente {len(data_to_insert)} registros en '{self.devices_table_name}'.")
         except Exception as e:
-            print(f">>> [LOADER ERROR] Error al inyectar lote en '{self.devices_table_name}': {e}")
+            print(f"❌ [LOADER NETWORK_DEVICES ERROR] Error al inyectar lote en '{self.devices_table_name}': {e}")
