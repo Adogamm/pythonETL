@@ -186,6 +186,7 @@ class MongoEnricher:
                     "datos_circuitos": circuitos_sanitizados
                 }
             else:
+                print(f"⚠️ [ENRICHER MONGO] Nodo '{nodeName}' no encontrado en MongoDB. Retornando valores 'No inventariado'.")
                 info = {
                     "HOST": nodeName,
                     "CI": "No inventariado",
@@ -224,7 +225,7 @@ class MongoEnricher:
             return info
 
         except Exception as e:
-            print(f">>> [ENRICHER SPLUNK ERROR] Mongo error: {e}")
+            print(f"❌ [ENRICHER MONGO ERROR] Falló la agregación de Mongo para nodo '{nodeName}': {e}")
             return {
                 "HOST": nodeName,
                 "CI": "Error DB",

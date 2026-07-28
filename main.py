@@ -120,23 +120,26 @@ async def enricher_splunk(request: Request):
     try:
         body = await request.body()
         if not body:
+            print("⚠️ [ENRICHER SPLUNK] Petición vacía recibida.")
             raise HTTPException(status_code=400, detail="El cuerpo de la petición no puede estar vacío.")
 
         payload = json.loads(body)
         
         # Permite recibir 'node', 'host', 'name' o una lista de peticiones
         if isinstance(payload, list):
+            print(f"📥 [ENRICHER SPLUNK] Procesando lote de {len(payload)} nodos...")
             results = []
             for item in payload:
                 node_name = item.get("node") or item.get("host") or item.get("name") or "Unknown"
                 enriched = await networkTransformer.transformSplunk(node_name)
                 results.append(enriched)
-            print(f"🔍 [ENRICHER SPLUNK] Procesados {len(results)} nodos.")
+            print(f"🔍 [ENRICHER SPLUNK] Procesados {len(results)} nodos desde Mongo.")
             loader.load_network_devices(results)
             return results
         else:
             node_name = payload.get("node") or payload.get("host") or payload.get("name")
             if not node_name:
+                print("⚠️ [ENRICHER SPLUNK] Petición rechazada: Falta el parámetro 'node', 'host' o 'name'.")
                 raise HTTPException(status_code=400, detail="Se requiere el campo 'node', 'host' o 'name' en el JSON body.")
 
             enriched = await networkTransformer.transformSplunk(node_name)
@@ -144,10 +147,11 @@ async def enricher_splunk(request: Request):
             loader.load_network_devices([enriched])
             return enriched
 
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as json_err:
+        print(f"❌ [ENRICHER SPLUNK ERROR] JSON con formato malformado: {json_err}")
         raise HTTPException(status_code=400, detail="Formato JSON inválido.")
     except Exception as e:
-        print(f"❌ [ENRICHER SPLUNK ERROR] {e}")
+        print(f"❌ [ENRICHER SPLUNK ERROR] Error inesperado en el endpoint: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -156,13 +160,20 @@ async def load_network_devices(request: Request):
     """Endpoint directo para recibir objetos enriquecidos o procesarlos y guardarlos masivamente en ClickHouse."""
     try:
         body = await request.body()
+        if not body:
+            print("⚠️ [LOAD NETWORK DEVICES] Petición vacía recibida.")
+            raise HTTPException(status_code=400, detail="El cuerpo de la petición no puede estar vacío.")
+
         payload = json.loads(body)
         records = payload if isinstance(payload, list) else [payload]
 
         loader.load_network_devices(records)
         return {"status": "success", "count": len(records)}
+    except json.JSONDecodeError as json_err:
+        print(f"❌ [LOAD NETWORK DEVICES ERROR] JSON malformado: {json_err}")
+        raise HTTPException(status_code=400, detail="Formato JSON inválido.")
     except Exception as e:
-        print(f"❌ [LOAD NETWORK DEVICES ERROR] {e}")
+        print(f"❌ [LOAD NETWORK DEVICES ERROR] Falló el procesamiento del lote: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
 

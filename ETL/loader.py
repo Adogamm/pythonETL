@@ -89,6 +89,7 @@ class ClickHouseLoader:
     def load_network_devices(self, data_list: list[dict]):
         """Carga dispositivos enriquecidos en la tabla 'network_devices' de ClickHouse."""
         if not data_list:
+            print("⚠️ [LOADER NETWORK_DEVICES] Se recibió un lote vacío. No hay registros para procesar.")
             return
 
         print(f"📦 [LOADER NETWORK_DEVICES] Formateando e inyectando lote de {len(data_list)} dispositivos...")
@@ -130,9 +131,10 @@ class ClickHouseLoader:
                 }
                 formatted_batch.append(clean_record)
             except Exception as parse_ex:
-                print(f"⚠️ [LOADER NETWORK_DEVICES] Error al formatear registro: {parse_ex}")
+                print(f"❌ [LOADER NETWORK_DEVICES PARSE ERROR] Error al formatear registro para ClickHouse: {parse_ex}")
 
         if not formatted_batch:
+            print("⚠️ [LOADER NETWORK_DEVICES] Ningún registro pudo ser formateado. Se aborta la inserción.")
             return
 
         column_names = [
@@ -156,4 +158,4 @@ class ClickHouseLoader:
             )
             print(f"✅ [LOADER NETWORK_DEVICES] Se inyectaron exitosamente {len(data_to_insert)} registros en '{self.devices_table_name}'.")
         except Exception as e:
-            print(f"❌ [LOADER NETWORK_DEVICES ERROR] Error al inyectar lote en '{self.devices_table_name}': {e}")
+            print(f"❌ [LOADER NETWORK_DEVICES CLICKHOUSE ERROR] Error de inserción masiva en '{self.devices_table_name}': {e}")
