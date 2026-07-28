@@ -80,8 +80,18 @@ async def log_sink(request: Request):
         
     finally:
         if clickHouse_batch:
-            print(f"📦 [BATCH] Forzando inserción de emergencia de {len(clickHouse_batch)} registros en ClickHouse.")
+            print(f"📦 [BATCH] Forzando inserción de {len(clickHouse_batch)} registros en ClickHouse (network_events).")
             loader.load_batch(clickHouse_batch)
+            
+            # Enriquecemos automáticamente los nodos del lote y los guardamos en 'network_devices'
+            try:
+                unique_nodes = list(set(item.get("node") for item in clickHouse_batch if item.get("node") and item.get("node") != "Unknown"))
+                if unique_nodes:
+                    print(f"🔍 [AUTO-ENRICH] Enriqueciendo y guardando {len(unique_nodes)} nodos únicos en 'network_devices'...")
+                    devices_batch = [await networkTransformer.transformSplunk(node_name) for node_name in unique_nodes]
+                    loader.load_network_devices(devices_batch)
+            except Exception as auto_enrich_err:
+                print(f"⚠️ [AUTO-ENRICH ERROR] No se pudo actualizar 'network_devices': {auto_enrich_err}")
 
 
 # === ENDPOINT 2: NUEVO WEBHOOK SDWAN ===
@@ -110,8 +120,18 @@ async def sdwan_sink(request: Request):
 
     finally:
         if clickHouse_batch:
-            print(f"📦 [BATCH SDWAN] Forzando inserción de {len(clickHouse_batch)} registros de SDWAN en ClickHouse.")
+            print(f"📦 [BATCH SDWAN] Forzando inserción de {len(clickHouse_batch)} registros de SDWAN en ClickHouse (network_events).")
             loader.load_batch(clickHouse_batch)
+
+            # Enriquecemos automáticamente los nodos de SDWAN y los guardamos en 'network_devices'
+            try:
+                unique_nodes = list(set(item.get("node") for item in clickHouse_batch if item.get("node") and item.get("node") != "Unknown"))
+                if unique_nodes:
+                    print(f"🔍 [AUTO-ENRICH SDWAN] Enriqueciendo y guardando {len(unique_nodes)} nodos únicos en 'network_devices'...")
+                    devices_batch = [await networkTransformer.transformSplunk(node_name) for node_name in unique_nodes]
+                    loader.load_network_devices(devices_batch)
+            except Exception as auto_enrich_err:
+                print(f"⚠️ [AUTO-ENRICH SDWAN ERROR] No se pudo actualizar 'network_devices': {auto_enrich_err}")
 
 
 # === ENDPOINT 3: ENRICHER SPLUNK & CLICKHOUSE LOAD ===
